@@ -28,7 +28,7 @@ export interface Transaction {
   transportCost: number;
   netProfit: number;
   distance: number;
-  status: 'pending' | 'accepted' | 'completed' | 'rejected';
+  status: 'pending' | 'accepted' | 'scheduled' | 'collected' | 'completed' | 'rejected';
   createdAt: string;
   pickupDate?: string;
   clusterEligible?: boolean;

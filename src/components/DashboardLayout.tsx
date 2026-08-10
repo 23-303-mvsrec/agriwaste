@@ -1,7 +1,7 @@
 import React, { ReactNode } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
-import { Leaf, LogOut, Home, BarChart3, Users, Factory, Wheat, Menu, Settings, ShoppingCart, ShieldAlert } from 'lucide-react';
+import { Leaf, LogOut, Home, BarChart3, Users, Factory, Wheat, Menu, Settings, ShoppingCart, ShieldAlert, MapPinned, BrainCircuit, FileText, Megaphone, Flame, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import NotificationPanel from '@/components/NotificationPanel';
@@ -35,16 +35,38 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
     ? [
         { icon: Home, label: t('navigation.dashboard'), path: '/industry' },
         { icon: ShoppingCart, label: t('navigation.browseListings'), path: '/industry/browse' },
+        { icon: MapPinned, label: 'Biomass map', path: '/industry/map' },
         { icon: Factory, label: t('navigation.myRequests'), path: '/industry/requests' },
         { icon: Settings, label: t('navigation.settings'), path: '/industry/settings' },
       ]
-    : [
+    : user?.role === 'admin' ? [
         { icon: Home, label: t('navigation.dashboard'), path: '/admin' },
         { icon: Users, label: t('navigation.users'), path: '/admin/users' },
         { icon: BarChart3, label: t('navigation.transactions'), path: '/admin/transactions' },
         { icon: ShieldAlert, label: t('navigation.fraudReports'), path: '/admin/fraud-reports' },
         { icon: ShieldAlert, label: 'Complaints', path: '/admin/complaints' },
+        { icon: MapPinned, label: 'Village monitoring', path: '/admin/villages' },
+        { icon: BrainCircuit, label: 'AI monitoring', path: '/admin/ai-monitoring' },
+        { icon: FileText, label: 'Reports', path: '/admin/reports' },
         { icon: Settings, label: t('navigation.settings'), path: '/admin/settings' },
+      ] : user?.role === 'ngo' ? [
+        { icon: Home, label: 'Overview', path: '/ngo' },
+        { icon: MapPinned, label: 'Village intelligence', path: '/ngo#villages' },
+        { icon: Megaphone, label: 'Campaigns', path: '/ngo#campaigns' },
+        { icon: Users, label: 'Farmers', path: '/ngo#farmers' },
+        { icon: FileText, label: 'Reports', path: '/ngo#reports' },
+        { icon: Settings, label: t('navigation.settings'), path: '/ngo/settings' },
+      ] : user?.role === 'panchayat' ? [
+        { icon: Home, label: 'Overview', path: '/panchayat' },
+        { icon: MapPinned, label: 'Village monitoring', path: '/panchayat#villages' },
+        { icon: Flame, label: 'Burning hotspots', path: '/panchayat#hotspots' },
+        { icon: Truck, label: 'Collection drives', path: '/panchayat#drives' },
+        { icon: Megaphone, label: 'Awareness programs', path: '/panchayat#programs' },
+        { icon: FileText, label: 'Reports', path: '/panchayat#reports' },
+        { icon: Settings, label: t('navigation.settings'), path: '/panchayat/settings' },
+      ] : [
+        { icon: Home, label: 'Dashboard', path: '/panchayat' },
+        { icon: Settings, label: t('navigation.settings'), path: '/panchayat/settings' },
       ];
 
   return (
@@ -93,12 +115,12 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
                   to={item.path}
                   onClick={() => setSidebarOpen(false)}
                   className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 text-sm font-medium group relative ${
-                    location.pathname === item.path
+                    location.pathname + location.hash === item.path || (item.path === location.pathname && !location.hash)
                       ? 'bg-gradient-to-r from-sidebar-accent to-sidebar-accent/80 text-sidebar-foreground shadow-lg shadow-primary/20'
                       : 'text-sidebar-foreground/90 hover:text-sidebar-foreground hover:bg-sidebar-accent/55'
                   }`}
                 >
-                  {location.pathname === item.path && (
+                  {(location.pathname + location.hash === item.path || (item.path === location.pathname && !location.hash)) && (
                     <motion.div 
                       className="absolute -left-2 top-1/2 -translate-y-1/2 w-1 h-6 bg-gradient-to-b from-accent to-primary rounded-r-full"
                       layoutId="activeIndicator"

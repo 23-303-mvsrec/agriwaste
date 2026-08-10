@@ -35,7 +35,8 @@ const FarmerDashboard = () => {
 
   const completedTx = myTransactions.filter(t => t.status === 'completed');
   const totalEarnings = completedTx.reduce((s, t) => s + (Number(t.net_profit) || 0), 0);
-  const totalBiomass = myTransactions.reduce((s, t) => s + (Number(t.quantity) || 0), 0);
+  const totalBiomass = myListings.reduce((s, listing) => s + (Number(listing.quantity) || 0), 0);
+  const completedBiomass = completedTx.reduce((s, transaction) => s + (Number(transaction.quantity) || 0), 0);
   const carbonSaved = completedTx.reduce((s, t) => s + (Number(t.carbon_saved) || 0), 0) / 1000; // kg to tons
   const statusLabel = (status: string) => t(`statuses.${status}`, { ns: 'farmer' });
 
@@ -121,7 +122,7 @@ const FarmerDashboard = () => {
         </div>
 
         {/* Carbon Credits */}
-        <CarbonCreditsCard totalBiomass={totalBiomass} />
+        <CarbonCreditsCard totalBiomass={completedBiomass} />
 
         {/* Gamification */}
         <GamificationCard />

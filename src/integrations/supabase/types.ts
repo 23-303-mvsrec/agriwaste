@@ -14,6 +14,54 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_prediction_logs: {
+        Row: {
+          confidence: number | null
+          context: Json
+          created_at: string
+          error_message: string | null
+          id: string
+          model_version: string | null
+          prediction: Json
+          prediction_type: string
+          review_outcome: string | null
+          reviewed_at: string | null
+          reviewer_id: string | null
+          status: string
+          user_id: string
+        }
+        Insert: {
+          confidence?: number | null
+          context?: Json
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          model_version?: string | null
+          prediction?: Json
+          prediction_type: string
+          review_outcome?: string | null
+          reviewed_at?: string | null
+          reviewer_id?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          confidence?: number | null
+          context?: Json
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          model_version?: string | null
+          prediction?: Json
+          prediction_type?: string
+          review_outcome?: string | null
+          reviewed_at?: string | null
+          reviewer_id?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       complaints: {
         Row: {
           accused_id: string
@@ -219,6 +267,51 @@ export type Database = {
         }
         Relationships: []
       }
+      ngo_campaigns: {
+        Row: {
+          created_at: string
+          description: string | null
+          end_date: string | null
+          id: string
+          name: string
+          ngo_id: string
+          start_date: string | null
+          status: string
+          target_farmers: number
+          target_tons: number
+          target_villages: string[]
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          end_date?: string | null
+          id?: string
+          name: string
+          ngo_id: string
+          start_date?: string | null
+          status?: string
+          target_farmers?: number
+          target_tons?: number
+          target_villages?: string[]
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          end_date?: string | null
+          id?: string
+          name?: string
+          ngo_id?: string
+          start_date?: string | null
+          status?: string
+          target_farmers?: number
+          target_tons?: number
+          target_villages?: string[]
+          updated_at?: string
+        }
+        Relationships: []
+      }
       notifications: {
         Row: {
           created_at: string
@@ -243,6 +336,123 @@ export type Database = {
           read?: boolean
           type?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      burning_incidents: {
+        Row: {
+          created_at: string
+          id: string
+          incident_date: string
+          notes: string | null
+          panchayat_id: string
+          severity: string
+          status: string
+          updated_at: string
+          village: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          incident_date?: string
+          notes?: string | null
+          panchayat_id: string
+          severity?: string
+          status?: string
+          updated_at?: string
+          village: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          incident_date?: string
+          notes?: string | null
+          panchayat_id?: string
+          severity?: string
+          status?: string
+          updated_at?: string
+          village?: string
+        }
+        Relationships: []
+      }
+      panchayat_awareness_programs: {
+        Row: {
+          attendees: number
+          created_at: string
+          id: string
+          notes: string | null
+          panchayat_id: string
+          program_date: string | null
+          status: string
+          title: string
+          updated_at: string
+          village: string
+        }
+        Insert: {
+          attendees?: number
+          created_at?: string
+          id?: string
+          notes?: string | null
+          panchayat_id: string
+          program_date?: string | null
+          status?: string
+          title: string
+          updated_at?: string
+          village: string
+        }
+        Update: {
+          attendees?: number
+          created_at?: string
+          id?: string
+          notes?: string | null
+          panchayat_id?: string
+          program_date?: string | null
+          status?: string
+          title?: string
+          updated_at?: string
+          village?: string
+        }
+        Relationships: []
+      }
+      panchayat_collection_drives: {
+        Row: {
+          collected_tons: number
+          created_at: string
+          id: string
+          name: string
+          notes: string | null
+          panchayat_id: string
+          scheduled_date: string | null
+          status: string
+          target_tons: number
+          updated_at: string
+          village: string
+        }
+        Insert: {
+          collected_tons?: number
+          created_at?: string
+          id?: string
+          name: string
+          notes?: string | null
+          panchayat_id: string
+          scheduled_date?: string | null
+          status?: string
+          target_tons?: number
+          updated_at?: string
+          village: string
+        }
+        Update: {
+          collected_tons?: number
+          created_at?: string
+          id?: string
+          name?: string
+          notes?: string | null
+          panchayat_id?: string
+          scheduled_date?: string | null
+          status?: string
+          target_tons?: number
+          updated_at?: string
+          village?: string
         }
         Relationships: []
       }
@@ -499,6 +709,43 @@ export type Database = {
         Returns: number
       }
       get_public_stats: { Args: never; Returns: Json }
+      get_ngo_village_intelligence: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          active_farmers: number
+          adopted_farmers: number
+          avg_lat: number | null
+          avg_lng: number | null
+          burning_risk: number
+          co2_avoided: number
+          completed_tons: number
+          crop_types: string[]
+          farmers: number
+          intervention_priority: string
+          latest_activity: string | null
+          residue_available: number
+          residue_submissions: number
+          village: string
+        }[]
+      }
+      get_panchayat_village_operations: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          active_drives: number
+          avg_lat: number | null
+          avg_lng: number | null
+          awareness_programs: number
+          burning_incidents: number
+          burning_risk: number
+          collection_progress: number
+          completed_tons: number
+          farmers: number
+          latest_activity: string | null
+          open_incidents: number
+          residue_available: number
+          village: string
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -508,7 +755,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "farmer" | "industry" | "admin"
+      app_role: "farmer" | "ngo" | "panchayat" | "industry" | "admin"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -636,7 +883,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["farmer", "industry", "admin"],
+      app_role: ["farmer", "ngo", "panchayat", "industry", "admin"],
     },
   },
 } as const

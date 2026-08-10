@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { supabase } from '@/integrations/supabase/client';
-import { Users, Factory, BarChart3, Leaf, TrendingUp, ShieldCheck, ShieldX, Loader2 } from 'lucide-react';
+import { Users, Factory, BarChart3, Leaf, TrendingUp, ShieldCheck, ShieldX, Loader2, MapPinned, Wheat } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, AreaChart, Area } from 'recharts';
 import TransactionTimeline from '@/components/TransactionTimeline';
@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 
 const AdminDashboard = () => {
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState({ farmers: 0, industries: 0, transactions: 0, biomass: 0, carbonSaved: 0 });
+  const [stats, setStats] = useState({ farmers: 0, industries: 0, transactions: 0, biomass: 0, carbonSaved: 0, residueRecords: 0, villages: 0 });
   const [profiles, setProfiles] = useState<any[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [expandedTx, setExpandedTx] = useState<string | null>(null);
@@ -19,17 +19,19 @@ const AdminDashboard = () => {
 
   useEffect(() => {
     const fetchAll = async () => {
-      const [profilesRes, rolesRes, txRes, indRes] = await Promise.all([
+      const [profilesRes, rolesRes, txRes, indRes, listingsRes] = await Promise.all([
         supabase.from('profiles').select('*'),
         supabase.from('user_roles').select('*'),
         supabase.from('transactions').select('*').order('created_at', { ascending: false }),
         supabase.from('industry_profiles').select('*'),
+        supabase.from('residue_listings').select('id, farmer_id, quantity, status'),
       ]);
 
       const allProfiles = profilesRes.data || [];
       const allRoles = rolesRes.data || [];
       const allTx = txRes.data || [];
       const allInd = indRes.data || [];
+      const allListings = listingsRes.data || [];
 
       const farmerCount = allRoles.filter(r => r.role === 'farmer').length;
       const industryCount = allInd.length;
@@ -37,7 +39,7 @@ const AdminDashboard = () => {
       const totalBiomass = completedTx.reduce((s, t) => s + Number(t.quantity), 0);
       const totalCarbonSaved = completedTx.reduce((s, t) => s + Number(t.carbon_saved || 0), 0);
 
-      setStats({ farmers: farmerCount, industries: industryCount, transactions: allTx.length, biomass: totalBiomass, carbonSaved: totalCarbonSaved });
+      setStats({ farmers: farmerCount, industries: industryCount, transactions: allTx.length, biomass: totalBiomass, carbonSaved: totalCarbonSaved, residueRecords: allListings.length, villages: new Set(allProfiles.map(profile => profile.village).filter(Boolean)).size });
 
       const merged = allProfiles.map(p => {
         const role = allRoles.find(r => r.user_id === p.user_id);
@@ -120,7 +122,7 @@ const AdminDashboard = () => {
         </motion.div>
 
         {/* Premium Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-4">
           <PremiumStatCard
             title={t('dashboard.stats.farmers', { ns: 'admin' })}
             value={stats.farmers}
@@ -130,6 +132,8 @@ const AdminDashboard = () => {
             subtext={t('dashboard.stats.farmers', { ns: 'admin' })}
             animated
           />
+          <PremiumStatCard title="Residue records" value={stats.residueRecords} icon={Wheat} gradient="accent" subtext="All recorded listings" animated />
+          <PremiumStatCard title="Villages represented" value={stats.villages} icon={MapPinned} gradient="primary" subtext="From farmer profiles" animated />
           <PremiumStatCard
             title={t('dashboard.stats.industries', { ns: 'admin' })}
             value={stats.industries}

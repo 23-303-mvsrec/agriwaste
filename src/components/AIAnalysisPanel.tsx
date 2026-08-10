@@ -49,6 +49,24 @@ export default function AIAnalysisPanel({ cropType, onAnalysisComplete, trigger,
     const stepTimer3 = setTimeout(() => setAnalysisStep(3), 1800);
     let cancelled = false;
 
+    const recordPrediction = async (confidence: number, prediction: Record<string, unknown>, errorMessage?: string) => {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (!sessionData.session?.user) return;
+        await supabase.from('ai_prediction_logs').insert({
+          user_id: sessionData.session.user.id,
+          prediction_type: 'residue_identification',
+          prediction,
+          confidence,
+          context: { cropTypeHint: cropType, hasImage: Boolean(imageFile) },
+          status: 'pending_review',
+          error_message: errorMessage || null,
+        });
+      } catch (loggingError) {
+        console.warn('[AIAnalysisPanel] Could not persist AI monitoring event:', loggingError);
+      }
+    };
+
     const analyzeWithAI = async (): Promise<AIAnalysisResult> => {
       try {
         let imageBase64: string | null = null;
@@ -98,6 +116,8 @@ export default function AIAnalysisPanel({ cropType, onAnalysisComplete, trigger,
           console.info('[AIAnalysisPanel] analyze-crop case:', aiResult.debugCase || 'success');
         }
 
+        void recordPrediction(aiResult.confidence, { cropType: aiResult.cropType, moisture: aiResult.moisture, qualityGrade: aiResult.qualityGrade, analysis: aiResult.analysis }, isFallback ? aiResult.debugCase : undefined);
+
         return {
           moisture: aiResult.moisture,
           grade: aiResult.qualityGrade,
@@ -114,6 +134,7 @@ export default function AIAnalysisPanel({ cropType, onAnalysisComplete, trigger,
         };
       } catch (err) {
         console.error('AI analysis error:', err);
+        void recordPrediction(0, {}, err instanceof Error ? err.message : 'AI analysis failed');
         return buildFallbackResult();
       }
     };

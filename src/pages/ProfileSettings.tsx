@@ -94,7 +94,8 @@ const ProfileSettings = () => {
     if (user.role === 'industry') {
       const { error: indError } = await supabase
         .from('industry_profiles')
-        .update({
+        .upsert({
+          user_id: user.id,
           company_name: companyName,
           industry_type: industryType,
           monthly_requirement: parseFloat(monthlyRequirement) || 0,
@@ -102,8 +103,7 @@ const ProfileSettings = () => {
           lat,
           lng,
           address: address || null,
-        })
-        .eq('user_id', user.id);
+        }, { onConflict: 'user_id' });
 
       if (indError) {
         toast({ title: t('toasts.errorTitle', { ns: 'settings' }), description: indError.message, variant: 'destructive' });

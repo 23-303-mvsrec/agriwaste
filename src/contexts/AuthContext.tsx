@@ -1,8 +1,17 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { isSupabaseConfigured, supabase } from '@/integrations/supabase/client';
 import type { AuthError, Session, User as SupaUser } from '@supabase/supabase-js';
 
-export type UserRole = 'farmer' | 'industry' | 'admin';
+export type UserRole = 'farmer' | 'ngo' | 'panchayat' | 'industry' | 'admin';
+
+export const getRoleHomePath = (role: UserRole | string | null | undefined) => {
+  if (role === 'farmer') return '/farmer';
+  if (role === 'ngo') return '/ngo';
+  if (role === 'panchayat') return '/panchayat';
+  if (role === 'industry') return '/industry';
+  if (role === 'admin') return '/admin';
+  return '/login';
+};
 
 export interface User {
   id: string;
@@ -16,10 +25,6 @@ export interface User {
   companyName?: string;
   location?: { lat: number; lng: number; address: string };
 }
-
-const ADMIN_EMAIL = 'admin@agriconnect.com';
-const ADMIN_PASSWORD = '123456';
-const ADMIN_STORAGE_KEY = 'agri_admin_session';
 
 interface AuthContextType {
   user: User | null;
@@ -121,30 +126,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   useEffect(() => {
-    const restoreAdminSession = () => {
-      const storedAdmin = localStorage.getItem(ADMIN_STORAGE_KEY);
-      if (!storedAdmin) return null;
-
-      try {
-        return JSON.parse(storedAdmin) as User;
-      } catch {
-        localStorage.removeItem(ADMIN_STORAGE_KEY);
-        return null;
-      }
-    };
-
-    const storedAdmin = restoreAdminSession();
+    if (!isSupabaseConfigured) {
+      setUser(null);
+      setSession(null);
+      setLoading(false);
+      return;
+    }
 
     const syncSessionUser = async (nextSession: Session | null) => {
       setSession(nextSession);
 
       if (!nextSession?.user) {
-        if (storedAdmin) {
-          setUser(storedAdmin);
-          setLoading(false);
-          return;
-        }
-
         setUser(null);
         setLoading(false);
         return;
@@ -184,19 +176,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       return { error: 'Email and password are required.' };
     }
 
-    if (normalizedEmail === ADMIN_EMAIL && normalizedPassword === ADMIN_PASSWORD) {
-      const adminUser: User = {
-        id: 'local-admin',
-        name: 'Admin',
-        email: ADMIN_EMAIL,
-        role: 'admin',
-        approved: true,
-      };
-
-      localStorage.setItem(ADMIN_STORAGE_KEY, JSON.stringify(adminUser));
-      setUser(adminUser);
-      setSession(null);
-      return {};
+    if (!isSupabaseConfigured) {
+      return { error: 'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to .env.' };
     }
 
     const { data, error } = await supabase.auth.signInWithPassword({
@@ -238,6 +219,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     monthlyRequirement?: number;
     priceOfferedPerTon?: number;
   }): Promise<{ error?: string; requiresEmailConfirmation?: boolean }> => {
+    if (!isSupabaseConfigured) {
+      return { error: 'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to .env.' };
+    }
+
     const { data, error } = await supabase.auth.signUp({
       email: userData.email,
       password: userData.password,
@@ -268,7 +253,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (userData.role === 'industry' && userData.companyName) {
         const { error: industryError } = await supabase
           .from('industry_profiles')
-          .update({
+          .upsert({
+            user_id: data.user.id,
             company_name: userData.companyName,
             monthly_requirement: userData.monthlyRequirement || 0,
             price_offered_per_ton: userData.priceOfferedPerTon || 0,
@@ -276,8 +262,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             lng: userData.lng || null,
             address: userData.address || null,
             industry_type: userData.industryType || 'Power Plant',
-          })
-          .eq('user_id', data.user.id);
+          }, { onConflict: 'user_id' });
         if (industryError) return { error: industryError.message };
       }
     }
@@ -286,8 +271,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const logout = async () => {
-    await supabase.auth.signOut();
-    localStorage.removeItem(ADMIN_STORAGE_KEY);
+    if (isSupabaseConfigured) await supabase.auth.signOut();
     setUser(null);
     setSession(null);
   };

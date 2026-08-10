@@ -13,6 +13,8 @@ const StatusBadge = ({ status }: { status: string }) => {
   const map: Record<string, string> = {
     pending: 'bg-warning/15 text-warning',
     accepted: 'bg-info/15 text-info',
+    scheduled: 'bg-info/15 text-info',
+    collected: 'bg-success/15 text-success',
     completed: 'bg-success/15 text-success',
     rejected: 'bg-destructive/15 text-destructive',
   };
@@ -32,7 +34,7 @@ const IndustryRequests = () => {
   const [reportReason, setReportReason] = useState('');
   const [reportDetails, setReportDetails] = useState('');
   const [reporting, setReporting] = useState(false);
-  const [confirmAction, setConfirmAction] = useState<{ id: string; type: 'accept' | 'reject' | 'complete' } | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{ id: string; type: 'accept' | 'schedule' | 'collect' | 'reject' | 'complete' | 'cancel' } | null>(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<string>('all');
   const { t: translate } = useTranslation(['common', 'industry']);
@@ -97,10 +99,13 @@ const IndustryRequests = () => {
 
   const filtered = filter === 'all' ? transactions : transactions.filter(t => t.status === filter);
 
-  const isValidTransition = (currentStatus: string, nextStatus: 'accepted' | 'rejected' | 'completed') => {
+  const isValidTransition = (currentStatus: string, nextStatus: 'accepted' | 'scheduled' | 'collected' | 'rejected' | 'completed' | 'cancel') => {
     if (nextStatus === 'accepted') return currentStatus === 'pending';
     if (nextStatus === 'rejected') return currentStatus === 'pending';
-    if (nextStatus === 'completed') return currentStatus === 'accepted';
+    if (nextStatus === 'completed') return currentStatus === 'accepted' || currentStatus === 'collected';
+    if (nextStatus === 'scheduled') return currentStatus === 'accepted';
+    if (nextStatus === 'collected') return currentStatus === 'scheduled';
+    if (nextStatus === 'cancel') return currentStatus === 'pending';
     return false;
   };
 
@@ -127,36 +132,43 @@ const IndustryRequests = () => {
         toast({ title: translate('requests.acceptedToastTitle', { ns: 'industry' }), description: translate('requests.acceptedToastDescription', { ns: 'industry' }) });
         if (tx) {
           await supabase.from('notifications').insert({ user_id: tx.farmer_id, message: translate('requests.acceptedNotification', { ns: 'industry', date: pickupDate }), type: 'success' });
-          if (tx.listing_id) await supabase.from('residue_listings').update({ status: 'pending' }).eq('id', tx.listing_id);
         }
       }
-    } else if (type === 'reject') {
-      if (!isValidTransition(tx.status, 'rejected')) {
+    } else if (type === 'schedule' || type === 'collect') {
+      const nextStatus = type === 'schedule' ? 'scheduled' : 'collected';
+      if (!isValidTransition(tx.status, nextStatus)) {
+        toast({ title: 'Invalid status transition', description: 'This request cannot move to the selected status.', variant: 'destructive' });
+        setConfirmAction(null);
+        return;
+      }
+      const { error } = await supabase.from('transactions').update({ status: nextStatus }).eq('id', id).eq('industry_id', user?.id || '');
+      if (error) toast({ title: 'Could not update request', description: error.message, variant: 'destructive' });
+    } else if (type === 'reject' || type === 'cancel') {
+      if (!isValidTransition(tx.status, type === 'cancel' ? 'cancel' : 'rejected')) {
         toast({ title: translate('requests.invalidTransitionTitle', { ns: 'industry', defaultValue: 'Invalid action' }), description: translate('requests.invalidTransitionDescription', { ns: 'industry', defaultValue: 'This request cannot be rejected from its current state.' }), variant: 'destructive' });
         setConfirmAction(null);
         return;
       }
 
-      const { error } = await supabase.from('transactions').update({ status: 'rejected' }).eq('id', id);
+      const { error } = await supabase.from('transactions').update({ status: 'rejected' }).eq('id', id).eq('industry_id', user?.id || '');
       if (!error) {
-        toast({ title: translate('requests.rejectedToastTitle', { ns: 'industry' }), variant: 'destructive' });
-        if (tx) await supabase.from('notifications').insert({ user_id: tx.farmer_id, message: translate('requests.rejectedNotification', { ns: 'industry' }), type: 'warning' });
+        toast({ title: type === 'cancel' ? 'Request cancelled' : translate('requests.rejectedToastTitle', { ns: 'industry' }), variant: 'destructive' });
+        if (tx) await supabase.from('notifications').insert({ user_id: tx.farmer_id, message: type === 'cancel' ? 'The industry cancelled its pending biomass request.' : translate('requests.rejectedNotification', { ns: 'industry' }), type: 'warning' });
       }
     } else {
       if (!isValidTransition(tx.status, 'completed')) {
-        toast({ title: translate('requests.invalidTransitionTitle', { ns: 'industry', defaultValue: 'Invalid action' }), description: translate('requests.invalidTransitionDescription', { ns: 'industry', defaultValue: 'Only accepted requests can be marked completed.' }), variant: 'destructive' });
+        toast({ title: translate('requests.invalidTransitionTitle', { ns: 'industry', defaultValue: 'Invalid action' }), description: translate('requests.invalidTransitionDescription', { ns: 'industry', defaultValue: 'Only accepted or collected requests can be marked completed.' }), variant: 'destructive' });
         setConfirmAction(null);
         return;
       }
 
       const carbonSaved = Number(tx.quantity) * 1.5;
       const creditPoints = Number(tx.quantity) * 8;
-      const { error } = await supabase.from('transactions').update({ status: 'completed', carbon_saved: carbonSaved, credit_points: creditPoints }).eq('id', id);
+      const { error } = await supabase.from('transactions').update({ status: 'completed', carbon_saved: carbonSaved, credit_points: creditPoints }).eq('id', id).eq('industry_id', user?.id || '');
       if (!error) {
         toast({ title: translate('requests.completedToastTitle', { ns: 'industry' }), description: translate('requests.completedToastDescription', { ns: 'industry' }) });
         if (tx) {
           await supabase.from('notifications').insert({ user_id: tx.farmer_id, message: translate('requests.completedNotification', { ns: 'industry', quantity: Number(tx.quantity), credits: creditPoints }), type: 'success' });
-          if (tx.listing_id) await supabase.from('residue_listings').update({ status: 'completed' }).eq('id', tx.listing_id);
         }
       }
     }
@@ -174,7 +186,7 @@ const IndustryRequests = () => {
         <h2 className="text-2xl font-bold">{translate('requests.title', { ns: 'industry' })}</h2>
 
         <div className="flex gap-2 flex-wrap">
-          {(['all', 'pending', 'accepted', 'completed', 'rejected'] as const).map(f => (
+          {(['all', 'pending', 'accepted', 'scheduled', 'collected', 'completed', 'rejected'] as const).map(f => (
             <button
               key={f}
               onClick={() => setFilter(f)}
@@ -236,13 +248,16 @@ const IndustryRequests = () => {
                           <button onClick={() => setConfirmAction({ id: t.id, type: 'reject' })} className="px-3 py-1.5 rounded-lg bg-destructive text-destructive-foreground text-xs font-medium hover:bg-destructive/90 transition-colors flex items-center gap-1">
                             <XCircle className="w-3 h-3" /> {translate('requests.reject', { ns: 'industry' })}
                           </button>
+                          <button onClick={() => setConfirmAction({ id: t.id, type: 'cancel' })} className="px-3 py-1.5 rounded-lg bg-muted text-muted-foreground text-xs font-medium hover:bg-secondary transition-colors">
+                            Cancel
+                          </button>
                         </>
                       )}
                       {t.status === 'accepted' && (
-                        <button onClick={() => setConfirmAction({ id: t.id, type: 'complete' })} className="px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 transition-colors">
-                          {translate('requests.markCompleted', { ns: 'industry' })}
-                        </button>
+                        <div className="flex gap-2"><button onClick={() => setConfirmAction({ id: t.id, type: 'schedule' })} className="px-3 py-1.5 rounded-lg bg-info text-info-foreground text-xs font-medium hover:bg-info/90 transition-colors">Schedule collection</button><button onClick={() => setConfirmAction({ id: t.id, type: 'complete' })} className="px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 transition-colors">{translate('requests.markCompleted', { ns: 'industry' })}</button></div>
                       )}
+                      {t.status === 'scheduled' && <button onClick={() => setConfirmAction({ id: t.id, type: 'collect' })} className="px-3 py-1.5 rounded-lg bg-info text-info-foreground text-xs font-medium hover:bg-info/90 transition-colors">Mark collected</button>}
+                      {t.status === 'collected' && <button onClick={() => setConfirmAction({ id: t.id, type: 'complete' })} className="px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 transition-colors">{translate('requests.markCompleted', { ns: 'industry' })}</button>}
                       <button
                         onClick={() => startReport(t.id)}
                         className="px-3 py-1.5 rounded-lg bg-destructive/10 text-destructive text-xs font-medium hover:bg-destructive/20 transition-colors"
@@ -316,10 +331,10 @@ const IndustryRequests = () => {
 
       <ConfirmDialog
         open={!!confirmAction}
-        title={confirmAction?.type === 'accept' ? translate('requests.confirm.acceptTitle', { ns: 'industry' }) : confirmAction?.type === 'reject' ? translate('requests.confirm.rejectTitle', { ns: 'industry' }) : translate('requests.confirm.completeTitle', { ns: 'industry' })}
-        message={confirmAction?.type === 'accept' ? translate('requests.confirm.acceptMessage', { ns: 'industry' }) : confirmAction?.type === 'reject' ? translate('requests.confirm.rejectMessage', { ns: 'industry' }) : translate('requests.confirm.completeMessage', { ns: 'industry' })}
-        confirmLabel={confirmAction?.type === 'reject' ? translate('requests.confirm.reject', { ns: 'industry' }) : translate('requests.confirm.confirm', { ns: 'industry' })}
-        variant={confirmAction?.type === 'reject' ? 'danger' : 'success'}
+        title={confirmAction?.type === 'accept' ? translate('requests.confirm.acceptTitle', { ns: 'industry' }) : confirmAction?.type === 'complete' ? translate('requests.confirm.completeTitle', { ns: 'industry' }) : confirmAction?.type === 'schedule' ? 'Schedule collection' : confirmAction?.type === 'collect' ? 'Mark collected' : confirmAction?.type === 'cancel' ? 'Cancel request' : translate('requests.confirm.rejectTitle', { ns: 'industry' })}
+        message={confirmAction?.type === 'accept' ? translate('requests.confirm.acceptMessage', { ns: 'industry' }) : confirmAction?.type === 'complete' ? translate('requests.confirm.completeMessage', { ns: 'industry' }) : confirmAction?.type === 'schedule' ? 'Move this accepted request to scheduled collection?' : confirmAction?.type === 'collect' ? 'Confirm that this biomass has been collected?' : confirmAction?.type === 'cancel' ? 'Cancel this pending biomass request? The farmer will be notified.' : translate('requests.confirm.rejectMessage', { ns: 'industry' })}
+        confirmLabel={['complete', 'accept', 'schedule', 'collect'].includes(confirmAction?.type || '') ? translate('requests.confirm.confirm', { ns: 'industry' }) : confirmAction?.type === 'cancel' ? 'Cancel request' : translate('requests.confirm.reject', { ns: 'industry' })}
+        variant={confirmAction?.type === 'complete' || confirmAction?.type === 'accept' ? 'success' : 'danger'}
         onConfirm={doAction}
         onCancel={() => setConfirmAction(null)}
       />

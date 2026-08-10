@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Leaf, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useAuth, UserRole } from '@/contexts/AuthContext';
+import { getRoleHomePath, useAuth, UserRole } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
@@ -71,9 +71,9 @@ const Login = () => {
             .eq('user_id', session.user.id)
             .maybeSingle();
           const actualRole = roleData?.role || role;
-          navigate(actualRole === 'farmer' ? '/farmer' : actualRole === 'industry' ? '/industry' : '/admin');
+          navigate(getRoleHomePath(actualRole));
         } else {
-          navigate(role === 'farmer' ? '/farmer' : role === 'industry' ? '/industry' : '/admin');
+          navigate(getRoleHomePath(role));
         }
 
         setSubmitting(false);
@@ -83,10 +83,11 @@ const Login = () => {
     }
   };
 
-  const roles: { value: UserRole; label: string }[] = [
+  const roles: { value: Exclude<UserRole, 'admin'>; label: string }[] = [
     { value: 'farmer', label: t('roles.farmer', { ns: 'common' }) },
+    { value: 'ngo', label: 'NGO' },
+    { value: 'panchayat', label: 'Panchayat' },
     { value: 'industry', label: t('roles.industry', { ns: 'common' }) },
-    { value: 'admin', label: t('roles.admin', { ns: 'common' }) },
   ];
 
   return (

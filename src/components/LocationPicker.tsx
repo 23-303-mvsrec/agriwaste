@@ -8,16 +8,19 @@ interface LocationPickerProps {
   address?: string;
   onLocationChange: (lat: number, lng: number, address: string) => void;
   compact?: boolean;
+  readOnly?: boolean;
+  markers?: Array<{ id: string; lat: number; lng: number; title: string; details: string }>;
+  onMarkerClick?: (marker: { id: string; lat: number; lng: number; title: string; details: string }) => void;
 }
 
-export default function LocationPicker({ lat, lng, address, onLocationChange, compact }: LocationPickerProps) {
+export default function LocationPicker({ lat, lng, address, onLocationChange, compact, readOnly = false, markers = [], onMarkerClick }: LocationPickerProps) {
   const { t } = useTranslation('farmer');
   const [mapLat, setMapLat] = useState(lat || 28.6139);
   const [mapLng, setMapLng] = useState(lng || 77.209);
   const [mapAddress, setMapAddress] = useState(address || '');
   const [searchQuery, setSearchQuery] = useState('');
   const [searching, setSearching] = useState(false);
-  const [showMap, setShowMap] = useState(false);
+  const [showMap, setShowMap] = useState(readOnly);
   const mapRef = useRef<HTMLDivElement>(null);
   const leafletMap = useRef<any>(null);
   const markerRef = useRef<any>(null);
@@ -106,9 +109,9 @@ export default function LocationPicker({ lat, lng, address, onLocationChange, co
           crossOrigin: true,
         }).addTo(map);
 
-        const marker = L.marker([mapLat, mapLng], { draggable: true }).addTo(map);
+        const marker = readOnly ? null : L.marker([mapLat, mapLng], { draggable: true }).addTo(map);
         
-        marker.on('dragend', async () => {
+        marker?.on('dragend', async () => {
           const pos = marker.getLatLng();
           const newAddress = await reverseGeocode(pos.lat, pos.lng);
           setMapLat(pos.lat);
@@ -118,12 +121,21 @@ export default function LocationPicker({ lat, lng, address, onLocationChange, co
         });
 
         map.on('click', async (e: any) => {
+          if (!marker) return;
           marker.setLatLng(e.latlng);
           const newAddress = await reverseGeocode(e.latlng.lat, e.latlng.lng);
           setMapLat(e.latlng.lat);
           setMapLng(e.latlng.lng);
           setMapAddress(newAddress);
           onLocationChange(e.latlng.lat, e.latlng.lng, newAddress);
+        });
+
+        markers.forEach(item => {
+          if (!Number.isFinite(item.lat) || !Number.isFinite(item.lng)) return;
+          const sourceMarker = L.marker([item.lat, item.lng]).addTo(map);
+          const escapeHtml = (value: string) => value.replace(/[&<>'"]/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[character] || character));
+          sourceMarker.bindPopup(`<strong>${escapeHtml(item.title)}</strong><br/>${escapeHtml(item.details)}`);
+          sourceMarker.on('click', () => onMarkerClick?.(item));
         });
 
         leafletMap.current = map;
@@ -149,8 +161,7 @@ export default function LocationPicker({ lat, lng, address, onLocationChange, co
     void loadMap();
 
     return () => {
-      // Only cleanup when map is hidden
-      if (!showMap && leafletMap.current) {
+      if (leafletMap.current) {
         leafletMap.current.remove();
         leafletMap.current = null;
         markerRef.current = null;
@@ -158,6 +169,10 @@ export default function LocationPicker({ lat, lng, address, onLocationChange, co
       }
     };
   }, [showMap]);
+
+  if (readOnly) {
+    return <div className="space-y-2"><div ref={mapRef} className={`rounded-lg border border-border overflow-hidden w-full ${compact ? 'h-48' : 'h-[32rem]'}`} style={{ zIndex: 0, minHeight: compact ? '12rem' : '32rem' }} /></div>;
+  }
 
   return (
     <div className="space-y-2">

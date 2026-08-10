@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { Wheat, Loader2, ShoppingCart, MapPin, Package, Tag, Zap } from 'lucide-react';
+import { Wheat, Loader2, ShoppingCart, MapPin, Package, Tag, Zap, SlidersHorizontal } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { toast } from '@/hooks/use-toast';
 import { calculateDistance, TRANSPORT_RATE, CLUSTER_RADIUS_KM, CLUSTER_DISCOUNT, calculateTransportCost, calculateNetProfit } from '@/data/mockData';
@@ -14,6 +14,12 @@ const IndustryBrowse = () => {
   const [availableListings, setAvailableListings] = useState<any[]>([]);
   const [industryProfile, setIndustryProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [residueType, setResidueType] = useState('all');
+  const [village, setVillage] = useState('');
+  const [availableFrom, setAvailableFrom] = useState('');
+  const [minimumQuantity, setMinimumQuantity] = useState('');
+  const [maxDistance, setMaxDistance] = useState('all');
+  const [listingStatus, setListingStatus] = useState('available');
 
   const fetchData = useCallback(async () => {
     if (!user?.id) return;
@@ -27,6 +33,19 @@ const IndustryBrowse = () => {
   }, [user?.id]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+
+  const residueTypes = Array.from(new Set(availableListings.map(listing => listing.crop_type))).sort();
+  const filteredListings = availableListings.filter(listing => {
+    const distance = (industryProfile?.lat != null && industryProfile?.lng != null && listing.lat != null && listing.lng != null)
+      ? calculateDistance(Number(industryProfile.lat), Number(industryProfile.lng), Number(listing.lat), Number(listing.lng))
+      : null;
+    return (residueType === 'all' || listing.crop_type === residueType)
+      && (listingStatus === 'all' || listing.status === listingStatus)
+      && (!village.trim() || String(listing.address || '').toLowerCase().includes(village.trim().toLowerCase()))
+      && (!availableFrom || String(listing.created_at).slice(0, 10) >= availableFrom)
+      && (!minimumQuantity || Number(listing.quantity) >= Number(minimumQuantity))
+      && (maxDistance === 'all' || (distance !== null && distance <= Number(maxDistance)));
+  });
 
   const handleBuyListing = async (listing: any) => {
     if (!user?.id || !industryProfile) {
@@ -44,6 +63,18 @@ const IndustryBrowse = () => {
 
     if (existingRequest) {
       toast({ title: t('browse.requestExistsTitle', { ns: 'industry' }), description: t('browse.requestExistsDescription', { ns: 'industry' }) });
+      return;
+    }
+
+    const { data: activeRequests } = await supabase
+      .from('transactions')
+      .select('quantity')
+      .eq('listing_id', listing.id)
+      .in('status', ['pending', 'accepted', 'scheduled', 'collected']);
+    const reservedQuantity = (activeRequests || []).reduce((sum, request) => sum + Number(request.quantity || 0), 0);
+    if (reservedQuantity + Number(listing.quantity) > Number(listing.quantity)) {
+      toast({ title: 'Residue already requested', description: 'This listing no longer has enough unreserved quantity.', variant: 'destructive' });
+      fetchData();
       return;
     }
 
@@ -112,6 +143,20 @@ const IndustryBrowse = () => {
           </p>
         </motion.div>
 
+        {availableListings.length > 0 && (
+          <div className="rounded-2xl border border-border/50 bg-card/60 p-4">
+            <div className="mb-3 flex items-center gap-2 text-sm font-semibold"><SlidersHorizontal className="w-4 h-4 text-primary" /> Filter available biomass</div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <select value={residueType} onChange={event => setResidueType(event.target.value)} className="h-10 rounded-md border border-input bg-background px-3 text-sm"><option value="all">All residue types</option>{residueTypes.map(type => <option key={type} value={type}>{type}</option>)}</select>
+              <input value={village} onChange={event => setVillage(event.target.value)} placeholder="Village or location" className="h-10 rounded-md border border-input bg-background px-3 text-sm" />
+              <input type="date" value={availableFrom} onChange={event => setAvailableFrom(event.target.value)} aria-label="Available from date" className="h-10 rounded-md border border-input bg-background px-3 text-sm" />
+              <input type="number" min="0" value={minimumQuantity} onChange={event => setMinimumQuantity(event.target.value)} placeholder="Minimum quantity (tons)" className="h-10 rounded-md border border-input bg-background px-3 text-sm" />
+              <select value={maxDistance} onChange={event => setMaxDistance(event.target.value)} className="h-10 rounded-md border border-input bg-background px-3 text-sm"><option value="all">Any distance</option><option value="10">Within 10 km</option><option value="25">Within 25 km</option><option value="50">Within 50 km</option></select>
+              <select value={listingStatus} onChange={event => setListingStatus(event.target.value)} className="h-10 rounded-md border border-input bg-background px-3 text-sm"><option value="available">Available</option><option value="all">All visible statuses</option></select>
+            </div>
+          </div>
+        )}
+
         {availableListings.length === 0 ? (
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
@@ -125,9 +170,11 @@ const IndustryBrowse = () => {
               <p className="text-sm text-muted-foreground/60 mt-2">{t('browse.emptyHint', { ns: 'industry', defaultValue: 'Check back soon for new listings' })}</p>
             </div>
           </motion.div>
+        ) : filteredListings.length === 0 ? (
+          <div className="rounded-2xl border border-border/50 bg-card/60 p-12 text-center"><Wheat className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" /><p className="font-medium">No biomass matches these filters.</p><button onClick={() => { setResidueType('all'); setVillage(''); setAvailableFrom(''); setMinimumQuantity(''); setMaxDistance('all'); setListingStatus('available'); }} className="mt-3 text-sm text-primary hover:underline">Clear filters</button></div>
         ) : (
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {availableListings.map((l, idx) => {
+            {filteredListings.map((l, idx) => {
               const dist = (industryProfile?.lat != null && industryProfile?.lng != null && l.lat != null && l.lng != null)
                 ? calculateDistance(Number(industryProfile.lat), Number(industryProfile.lng), Number(l.lat), Number(l.lng))
                 : null;

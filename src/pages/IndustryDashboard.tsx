@@ -2,9 +2,10 @@ import { useState, useEffect, useCallback } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { Factory, Wheat, CheckCircle, Clock, IndianRupee, Loader2, ShoppingCart, ArrowRight, TrendingUp } from 'lucide-react';
+import { Factory, Wheat, CheckCircle, Clock, Loader2, ShoppingCart, ArrowRight, Leaf, Truck, Users, IndianRupee } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
+import { BarChart, Bar, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import GamificationCard from '@/components/GamificationCard';
 import PremiumStatCard from '@/components/PremiumStatCard';
 import ComplaintDialog from '@/components/ComplaintDialog';
@@ -32,8 +33,28 @@ const IndustryDashboard = () => {
 
   const pendingCount = transactions.filter(t => t.status === 'pending').length;
   const completedCount = transactions.filter(t => t.status === 'completed').length;
+  const activeCollectionCount = transactions.filter(t => ['accepted', 'scheduled'].includes(t.status)).length;
   const totalBiomass = transactions.filter(t => t.status === 'completed').reduce((s, t) => s + Number(t.quantity), 0);
-  const totalSpent = transactions.filter(t => t.status === 'completed').reduce((s, t) => s + Number(t.total_value), 0);
+  const totalSpent = transactions.filter(t => t.status === 'completed').reduce((s, t) => s + Number(t.total_value || 0), 0);
+  const totalCarbonSaved = transactions.filter(t => t.status === 'completed').reduce((s, t) => s + Number(t.carbon_saved || 0), 0);
+  const uniqueSources = new Set(transactions.filter(t => t.status === 'completed').map(t => t.farmer_id)).size;
+  const monthlyProcurement = Object.values(transactions.filter(t => t.status === 'completed').reduce<Record<string, { month: string; biomass: number }>>((acc, transaction) => {
+    const month = new Date(transaction.created_at).toLocaleString(undefined, { month: 'short', year: '2-digit' });
+    acc[month] ||= { month, biomass: 0 };
+    acc[month].biomass += Number(transaction.quantity);
+    return acc;
+  }, {}));
+  const residueDistribution = Object.values(transactions.filter(t => t.status === 'completed').reduce<Record<string, { name: string; value: number }>>((acc, transaction) => {
+    acc[transaction.crop_type] ||= { name: transaction.crop_type, value: 0 };
+    acc[transaction.crop_type].value += Number(transaction.quantity);
+    return acc;
+  }, {}));
+  const sourceDistribution = Object.values(transactions.filter(t => t.status === 'completed').reduce<Record<string, { sourceId: string; value: number }>>((acc, transaction) => {
+    acc[transaction.farmer_id] ||= { sourceId: transaction.farmer_id, value: 0 };
+    acc[transaction.farmer_id].value += Number(transaction.quantity);
+    return acc;
+  }, {})).map((source, index) => ({ name: `Source ${index + 1}`, value: source.value }));
+  const chartColors = ['hsl(var(--primary))', 'hsl(var(--accent))', 'hsl(var(--success))', 'hsl(var(--warning))'];
 
   if (loading) {
     return <DashboardLayout><div className="flex items-center justify-center h-64"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div></DashboardLayout>;
@@ -60,7 +81,9 @@ const IndustryDashboard = () => {
         </motion.div>
 
         {/* Premium Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+          <PremiumStatCard title="Available biomass" value={availableCount} icon={Wheat} gradient="primary" subtext="Current marketplace inventory" animated />
+          <PremiumStatCard title="Active collections" value={activeCollectionCount} icon={Truck} gradient="accent" subtext="Accepted or scheduled pickups" animated />
           <PremiumStatCard
             title={t('dashboard.stats.pendingRequests', { ns: 'industry' })}
             value={pendingCount}
@@ -97,6 +120,28 @@ const IndustryDashboard = () => {
             subtext={`₹${totalSpent.toLocaleString()}`}
             animated
           />
+          <PremiumStatCard title="Estimated CO2 avoided" value={Number(totalCarbonSaved.toFixed(1))} icon={Leaf} gradient="success" subtext="Tons CO2 equivalent" animated />
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="rounded-2xl border border-border/50 bg-card/60 p-5 shadow-card">
+            <div className="mb-4"><h2 className="font-semibold">Monthly procurement</h2><p className="text-xs text-muted-foreground">Completed biomass collected over time</p></div>
+            <ResponsiveContainer width="100%" height={220}><BarChart data={monthlyProcurement.length ? monthlyProcurement : [{ month: 'No data', biomass: 0 }]}><CartesianGrid vertical={false} strokeDasharray="3 3" /><XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} /><YAxis tickLine={false} axisLine={false} fontSize={12} /><Tooltip /><Bar dataKey="biomass" name="Tons" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer>
+          </div>
+          <div className="rounded-2xl border border-border/50 bg-card/60 p-5 shadow-card">
+            <div className="mb-4"><h2 className="font-semibold">Residue distribution</h2><p className="text-xs text-muted-foreground">Completed procurement by residue type</p></div>
+            <ResponsiveContainer width="100%" height={220}><PieChart><Pie data={residueDistribution.length ? residueDistribution : [{ name: 'No data', value: 1 }]} dataKey="value" nameKey="name" innerRadius={48} outerRadius={76} paddingAngle={3}>{(residueDistribution.length ? residueDistribution : [{ name: 'No data', value: 1 }]).map((entry, index) => <Cell key={`${entry.name}-${index}`} fill={chartColors[index % chartColors.length]} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer>
+          </div>
+          <div className="rounded-2xl border border-border/50 bg-card/60 p-5 shadow-card">
+            <div className="mb-4"><h2 className="font-semibold">Source distribution</h2><p className="text-xs text-muted-foreground">Procurement by anonymized farmer source</p></div>
+            <ResponsiveContainer width="100%" height={220}><BarChart layout="vertical" data={sourceDistribution.length ? sourceDistribution : [{ name: 'No data', value: 0 }]}><XAxis type="number" hide /><YAxis dataKey="name" type="category" tickLine={false} axisLine={false} fontSize={12} width={64} /><Tooltip /><Bar dataKey="value" name="Tons" fill="hsl(var(--accent))" radius={[0, 6, 6, 0]} /></BarChart></ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="rounded-xl border border-border/50 bg-card/60 p-4"><p className="text-xs text-muted-foreground">Biomass reused</p><p className="mt-1 text-2xl font-bold">{totalBiomass} t</p></div>
+          <div className="rounded-xl border border-border/50 bg-card/60 p-4"><p className="text-xs text-muted-foreground">Farmer sources</p><p className="mt-1 text-2xl font-bold flex items-center gap-2"><Users className="w-5 h-5 text-primary" />{uniqueSources}</p></div>
+          <div className="rounded-xl border border-border/50 bg-card/60 p-4"><p className="text-xs text-muted-foreground">Waste diverted from burning</p><p className="mt-1 text-2xl font-bold">{totalBiomass} t</p></div>
         </div>
 
         {/* Quick access cards */}
