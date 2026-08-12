@@ -1,0 +1,4 @@
+project_id = "jncutfofscjcdxlfxbtp"
+
+[functions.analyze-crop]
+verify_jwt = false
